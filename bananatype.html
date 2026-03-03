@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BananaType | Fluid Typing Experience</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0c0c0c;
+            --main-color: #ffe135;
+            --caret-color: #ffe135;
+            --sub-color: #333;
+            --text-color: #d1d1d1;
+            --error-color: #ca4754;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            transition: background-color 0.5s ease;
+        }
+
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        #words-container {
+            height: 160px;
+            overflow: hidden;
+            position: relative;
+            line-height: 1.6;
+            font-size: 1.6rem;
+            user-select: none;
+            padding: 20px 0;
+            width: 100%;
+            mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
+        }
+
+        #words-wrapper {
+            position: relative;
+            display: flex;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            transition: transform 0.4s cubic-bezier(0.23, 1, 0.32, 1);
+            will-change: transform;
+        }
+
+        .word {
+            display: inline-block;
+            margin: 8px 0.35em;
+            color: var(--sub-color);
+            position: relative;
+            white-space: nowrap;
+            transition: color 0.3s ease;
+        }
+
+        .word.active {
+            color: #555;
+        }
+
+        .letter {
+            position: relative;
+            display: inline-block;
+            transition: color 0.2s ease, transform 0.2s ease;
+            transform-origin: center;
+        }
+
+        .letter.correct { 
+            color: var(--text-color); 
+            transform: scale(1);
+        }
+        
+        .letter.incorrect { 
+            color: var(--error-color); 
+            animation: shake 0.2s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-1px); }
+            75% { transform: translateX(1px); }
+        }
+
+        #caret {
+            position: absolute;
+            width: 2px;
+            height: 1.8rem;
+            background-color: var(--caret-color);
+            /* Soft, organic motion */
+            transition: 
+                left 0.12s cubic-bezier(0.45, 0, 0.55, 1), 
+                top 0.15s cubic-bezier(0.45, 0, 0.55, 1);
+            will-change: left, top;
+            animation: blink 1.2s ease-in-out infinite;
+            z-index: 100;
+            pointer-events: none;
+            border-radius: 4px;
+            box-shadow: 0 0 8px rgba(255, 225, 53, 0.3);
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.2; }
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .config-btn {
+            color: var(--sub-color);
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .config-btn.active {
+            color: var(--main-color);
+        }
+
+        .hidden-input {
+            position: absolute;
+            opacity: 0;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .stat-value {
+            font-size: 3rem;
+            font-weight: 700;
+            color: var(--main-color);
+            filter: drop-shadow(0 0 10px rgba(255, 225, 53, 0.1));
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <header class="p-10 max-w-6xl mx-auto w-full flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M18.3 6C17 4.5 15.1 3.5 13 3.1C11.3 2.8 9.5 3.1 8 4C5.5 5.5 4 8.2 4 11C4 14.3 6.7 17 10 17H13C16.3 17 19 14.3 19 11C19 9.1 18.2 7.4 16.9 6.2" stroke="#ffe135" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <h1 class="text-2xl font-bold tracking-tight">Banana<span class="text-[#ffe135]">Type</span></h1>
+        </div>
+        <nav class="flex gap-8 text-sm font-medium text-[#444]">
+            <button class="hover:text-white transition-colors">keyboard</button>
+            <button class="hover:text-white transition-colors">leaderboard</button>
+            <button class="hover:text-white transition-colors">settings</button>
+        </nav>
+    </header>
+
+    <main class="flex-grow flex flex-col items-center justify-center p-6 max-w-5xl mx-auto w-full">
+        
+        <div id="config-bar" class="mb-16 flex gap-8 text-xs font-bold tracking-widest uppercase glass px-8 py-3 rounded-2xl">
+            <div class="flex gap-6 border-r border-white/10 pr-8">
+                <button class="config-btn active" data-type="time">time</button>
+                <button class="config-btn" data-type="words">words</button>
+            </div>
+            <div id="time-options" class="flex gap-6">
+                <button class="config-btn" data-value="15">15</button>
+                <button class="config-btn active" data-value="30">30</button>
+                <button class="config-btn" data-value="60">60</button>
+            </div>
+            <div id="word-options" class="hidden flex gap-6">
+                <button class="config-btn" data-value="25">25</button>
+                <button class="config-btn active" data-value="50">50</button>
+                <button class="config-btn" data-value="100">100</button>
+            </div>
+        </div>
+
+        <div id="live-stats" class="w-full mb-6 flex justify-between items-end opacity-0 transition-opacity duration-700">
+            <div id="timer" class="text-4xl font-bold text-[#ffe135] mono">30</div>
+            <div class="flex gap-10">
+                <div class="text-right">
+                    <div id="live-wpm" class="text-3xl font-bold mono">0</div>
+                    <div class="text-[10px] text-[#444] uppercase tracking-[0.2em] font-bold">wpm</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="relative w-full">
+            <input type="text" id="typing-input" class="hidden-input" autocomplete="off" autofocus>
+            
+            <div id="words-container" class="mono">
+                <div id="caret"></div>
+                <div id="words-wrapper">
+                    <!-- Words go here -->
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-20 text-[#333] text-xs flex flex-col items-center gap-6">
+            <div class="flex items-center gap-3">
+                <span class="px-2 py-1 rounded bg-white/5 border border-white/10">Tab</span>
+                <span class="uppercase tracking-widest font-bold">to restart</span>
+            </div>
+            <button id="restart-btn" class="hover:text-[#ffe135] transition-all duration-300 hover:rotate-180 transform">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M3 21v-5h5"/></svg>
+            </button>
+        </div>
+
+        <!-- Result Screen -->
+        <div id="result-screen" class="fixed inset-0 bg-[#0c0c0c]/95 backdrop-blur-md z-50 flex items-center justify-center hidden opacity-0 transition-all duration-700">
+            <div class="max-w-4xl w-full p-12">
+                <div class="grid grid-cols-4 gap-12 mb-16">
+                    <div class="flex flex-col">
+                        <span class="stat-label">wpm</span>
+                        <span id="res-wpm" class="stat-value">0</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="stat-label">accuracy</span>
+                        <span id="res-acc" class="stat-value">0%</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="stat-label">consistency</span>
+                        <span id="res-raw" class="stat-value">0</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="stat-label">time</span>
+                        <span id="res-time" class="stat-value">0s</span>
+                    </div>
+                </div>
+                <div class="flex justify-center">
+                    <button id="final-restart" class="bg-[#ffe135] text-black px-12 py-4 rounded-2xl font-black uppercase tracking-widest hover:scale-105 transition-all active:scale-95 shadow-xl shadow-yellow-400/10">
+                        Try Again
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const WORD_LIST = ["the", "be", "to", "of", "and", "a", "in", "that", "have", "i", "it", "for", "not", "on", "with", "he", "as", "you", "do", "at", "this", "but", "his", "by", "from", "they", "we", "say", "her", "she", "or", "an", "will", "my", "one", "all", "would", "there", "their", "what", "so", "up", "out", "if", "about", "who", "get", "which", "go", "me", "when", "make", "can", "like", "time", "no", "just", "him", "know", "take", "people", "into", "year", "your", "good", "some", "could", "them", "see", "other", "than", "then", "now", "look", "only", "come", "its", "over", "think", "also", "back", "after", "use", "two", "how", "our", "work", "first", "well", "way", "even", "new", "want", "because", "any", "these", "give", "day", "most", "us"];
+
+        class BananaType {
+            constructor() {
+                this.container = document.getElementById('words-container');
+                this.wrapper = document.getElementById('words-wrapper');
+                this.input = document.getElementById('typing-input');
+                this.caret = document.getElementById('caret');
+                
+                this.currentMode = 'time';
+                this.currentLimit = 30;
+                this.words = [];
+                this.activeWordIndex = 0;
+                this.startTime = null;
+                this.isActive = false;
+                this.isFinished = false;
+
+                this.correctChars = 0;
+                this.totalTypedChars = 0;
+                this.rawChars = 0;
+
+                this.init();
+            }
+
+            init() {
+                this.setupConfig();
+                this.setupEventListeners();
+                this.reset();
+            }
+
+            setupConfig() {
+                document.querySelectorAll('.config-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const val = e.target.dataset.value;
+                        const type = e.target.dataset.type;
+                        if (type) {
+                            this.currentMode = type;
+                            document.querySelectorAll('[data-type]').forEach(b => b.classList.remove('active'));
+                            e.target.classList.add('active');
+                            document.getElementById('time-options').classList.toggle('hidden', type !== 'time');
+                            document.getElementById('word-options').classList.toggle('hidden', type !== 'words');
+                            this.currentLimit = parseInt(document.querySelector(`#${type}-options .active`).dataset.value);
+                        } else if (val) {
+                            e.target.parentElement.querySelectorAll('.config-btn').forEach(b => b.classList.remove('active'));
+                            e.target.classList.add('active');
+                            this.currentLimit = parseInt(val);
+                        }
+                        this.reset();
+                    });
+                });
+            }
+
+            setupEventListeners() {
+                window.addEventListener('keydown', (e) => {
+                    if (e.key === 'Tab') {
+                        e.preventDefault();
+                        this.reset();
+                    }
+                    if (!this.isFinished) this.input.focus();
+                });
+
+                this.input.addEventListener('input', () => this.handleInput());
+                document.getElementById('restart-btn').addEventListener('click', () => this.reset());
+                document.getElementById('final-restart').addEventListener('click', () => this.reset());
+                document.body.addEventListener('mousedown', () => this.input.focus());
+                
+                // Keep caret synced on resize
+                window.addEventListener('resize', () => this.updateCaret(true));
+            }
+
+            reset() {
+                clearInterval(this.timer);
+                this.isFinished = false;
+                this.isActive = false;
+                this.startTime = null;
+                this.activeWordIndex = 0;
+                this.correctChars = 0;
+                this.totalTypedChars = 0;
+                this.rawChars = 0;
+                this.input.value = '';
+                this.wrapper.style.transform = 'translateY(0)';
+                document.getElementById('live-stats').style.opacity = '0';
+                document.getElementById('result-screen').classList.add('hidden');
+                document.getElementById('result-screen').classList.remove('opacity-100');
+                
+                document.getElementById('timer').innerText = this.currentLimit;
+                this.generateWords();
+                requestAnimationFrame(() => this.updateCaret(true));
+            }
+
+            generateWords() {
+                this.wrapper.innerHTML = '';
+                this.words = [];
+                const count = this.currentMode === 'time' ? 150 : this.currentLimit;
+                
+                for (let i = 0; i < count; i++) {
+                    const text = WORD_LIST[Math.floor(Math.random() * WORD_LIST.length)];
+                    const el = document.createElement('div');
+                    el.className = 'word';
+                    
+                    const letters = text.split('').map(char => {
+                        const span = document.createElement('span');
+                        span.className = 'letter';
+                        span.innerText = char;
+                        el.appendChild(span);
+                        return span;
+                    });
+                    
+                    this.wrapper.appendChild(el);
+                    this.words.push({ text, el, letters });
+                }
+                this.words[0].el.classList.add('active');
+            }
+
+            handleInput() {
+                if (this.isFinished) return;
+                if (!this.isActive) this.startTest();
+
+                const typed = this.input.value;
+                const currentWord = this.words[this.activeWordIndex];
+
+                if (typed.endsWith(' ')) {
+                    this.submitWord(typed.trim());
+                    this.input.value = '';
+                } else {
+                    this.updateWordVisuals(typed, currentWord);
+                }
+                
+                this.updateCaret();
+            }
+
+            updateWordVisuals(typed, wordObj) {
+                const { text, letters, el } = wordObj;
+                el.querySelectorAll('.letter.extra').forEach(e => e.remove());
+
+                for (let i = 0; i < Math.max(typed.length, text.length); i++) {
+                    if (i < typed.length) {
+                        if (i < text.length) {
+                            const isCorrect = typed[i] === text[i];
+                            const l = letters[i];
+                            l.className = isCorrect ? 'letter correct' : 'letter incorrect';
+                            // Weighted feel: tiny scale feedback
+                            if (typed.length - 1 === i) {
+                                l.style.transform = 'scale(1.15)';
+                                setTimeout(() => l.style.transform = 'scale(1)', 100);
+                            }
+                        } else {
+                            const extra = document.createElement('span');
+                            extra.className = 'letter extra incorrect';
+                            extra.innerText = typed[i];
+                            el.appendChild(extra);
+                        }
+                    } else if (i < text.length) {
+                        letters[i].className = 'letter';
+                    }
+                }
+            }
+
+            submitWord(typed) {
+                const wordObj = this.words[this.activeWordIndex];
+                const isCorrect = typed === wordObj.text;
+                
+                this.rawChars += typed.length + 1;
+                this.totalTypedChars += typed.length + 1;
+
+                wordObj.el.classList.remove('active');
+                if (!isCorrect) {
+                    wordObj.el.classList.add('incorrect-word');
+                } else {
+                    this.correctChars += wordObj.text.length + 1;
+                }
+
+                // Smooth line scrolling
+                const nextWord = this.words[this.activeWordIndex + 1];
+                if (nextWord) {
+                    const currentTop = wordObj.el.offsetTop;
+                    const nextTop = nextWord.el.offsetTop;
+                    if (nextTop > currentTop) {
+                        const matrix = new WebKitCSSMatrix(window.getComputedStyle(this.wrapper).transform);
+                        this.wrapper.style.transform = `translateY(${matrix.m42 - 54}px)`;
+                    }
+                }
+
+                this.activeWordIndex++;
+                if (this.activeWordIndex >= this.words.length) {
+                    this.finishTest();
+                } else {
+                    this.words[this.activeWordIndex].el.classList.add('active');
+                }
+            }
+
+            updateCaret(instant = false) {
+                const currentWordEl = this.words[this.activeWordIndex].el;
+                const typed = this.input.value;
+                const letters = currentWordEl.querySelectorAll('.letter');
+                
+                let targetEl;
+                let isEndOfWord = false;
+
+                if (typed.length === 0) {
+                    targetEl = letters[0];
+                } else if (typed.length >= letters.length) {
+                    targetEl = letters[letters.length - 1];
+                    isEndOfWord = true;
+                } else {
+                    targetEl = letters[typed.length];
+                }
+
+                if (!targetEl) return;
+
+                const rect = targetEl.getBoundingClientRect();
+                const containerRect = this.container.getBoundingClientRect();
+
+                const left = isEndOfWord ? (rect.right - containerRect.left) : (rect.left - containerRect.left);
+                // Precision centering
+                const top = (rect.top - containerRect.top) + (rect.height / 2) - (this.caret.offsetHeight / 2);
+
+                if (instant) this.caret.style.transition = 'none';
+                this.caret.style.left = `${left}px`;
+                this.caret.style.top = `${top}px`;
+                if (instant) {
+                    setTimeout(() => this.caret.style.transition = '', 10);
+                }
+            }
+
+            startTest() {
+                this.isActive = true;
+                this.startTime = Date.now();
+                document.getElementById('live-stats').style.opacity = '1';
+                
+                this.timer = setInterval(() => {
+                    const elapsed = (Date.now() - this.startTime) / 1000;
+                    if (this.currentMode === 'time') {
+                        const remaining = Math.max(0, Math.ceil(this.currentLimit - elapsed));
+                        document.getElementById('timer').innerText = remaining;
+                        if (remaining <= 0) this.finishTest();
+                    } else {
+                        document.getElementById('timer').innerText = Math.floor(elapsed);
+                    }
+
+                    const wpm = Math.round((this.correctChars / 5) / (elapsed / 60));
+                    document.getElementById('live-wpm').innerText = isFinite(wpm) ? wpm : 0;
+                }, 1000);
+            }
+
+            finishTest() {
+                this.isActive = false;
+                this.isFinished = true;
+                clearInterval(this.timer);
+
+                const elapsed = (Date.now() - this.startTime) / 1000;
+                const wpm = Math.round((this.correctChars / 5) / (elapsed / 60));
+                const acc = Math.round((this.correctChars / this.totalTypedChars) * 100) || 0;
+
+                document.getElementById('res-wpm').innerText = wpm;
+                document.getElementById('res-acc').innerText = acc + '%';
+                document.getElementById('res-raw').innerText = Math.round((this.rawChars / 5) / (elapsed / 60));
+                document.getElementById('res-time').innerText = Math.round(elapsed) + 's';
+
+                const screen = document.getElementById('result-screen');
+                screen.classList.remove('hidden');
+                setTimeout(() => screen.classList.add('opacity-100'), 10);
+            }
+        }
+
+        window.onload = () => new BananaType();
+    </script>
+</body>
+</html>
